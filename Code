@@ -1,0 +1,180 @@
+#include <AFMotor.h>
+#include <Servo.h>
+
+AF_DCMotor motor1(1);
+AF_DCMotor motor2(2);
+AF_DCMotor motor3(3);
+AF_DCMotor motor4(4);
+
+Servo scanServo;
+const int trigPin = A0;
+const int echoPin = A1;
+
+bool goesForward = false;
+long duration;
+
+void setup() {
+  Serial.begin(9600);
+
+  motor1.setSpeed(150);
+  motor2.setSpeed(150);
+  motor3.setSpeed(150);
+  motor4.setSpeed(150);
+
+  scanServo.attach(10);
+  scanServo.write(90);
+
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+}
+
+void loop() {
+  int frontDist = getDistance();
+  Serial.print("Front Distance: ");
+  Serial.println(frontDist);
+
+  if (frontDist < 20) {
+    stopMotors();
+    delay(200);
+
+    int leftDist = scanDirection(15);
+    int rightDist = scanDirection(165);
+
+    scanServo.write(90); delay(150);
+
+    if (leftDist > rightDist && leftDist > 20) {
+      turnLeft(); delay(200);
+      waitForClearPath();
+    } else if (rightDist > leftDist && rightDist > 20) {
+      turnRight(); delay(200);
+      waitForClearPath();
+    } else {
+      reverseBriefly(); delay(200);
+      retryScan();
+    }
+  } else {
+    moveForward();
+  }
+}
+
+void waitForClearPath() {
+  int dist;
+  do {
+    dist = getDistance();
+    Serial.print("Rechecking Front: ");
+    Serial.println(dist);
+    delay(100); // Fast recheck
+  } while (dist < 20);
+
+  moveForward();
+}
+
+int getDistance() {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  duration = pulseIn(echoPin, HIGH, 30000);
+  if (duration == 0) return 200;
+
+  int dist = duration * 0.034 / 2;
+  if (dist <= 0 || dist > 200) dist = 200;
+  return dist;
+}
+
+int scanDirection(int angle) {
+  scanServo.write(angle);
+  delay(200); // Quick settle
+
+  long total = 0;
+  int valid = 0;
+
+  for (int i = 0; i < 3; i++) {
+    int d = getDistance();
+    if (d > 0 && d < 200) {
+      total += d;
+      valid++;
+    }
+    delay(30);
+  }
+
+  return (valid > 0) ? total / valid : 200;
+}
+
+void retryScan() {
+  int leftDist = scanDirection(15);
+  int rightDist = scanDirection(165);
+  scanServo.write(90); delay(150);
+
+  if (leftDist > rightDist && leftDist > 20) {
+    turnLeft(); delay(200);
+    waitForClearPath();
+  } else if (rightDist > leftDist && rightDist > 20) {
+    turnRight(); delay(200);
+    waitForClearPath();
+  } else {
+    stopMotors(); delay(400);
+  }
+}
+
+void moveForward() {
+  if (!goesForward) {
+    goesForward = true;
+    motor1.run(FORWARD);
+    motor2.run(BACKWARD);
+    motor3.run(FORWARD);
+    motor4.run(BACKWARD);
+  }
+}
+
+void stopMotors() {
+  motor1.run(RELEASE);
+  motor2.run(RELEASE);
+  motor3.run(RELEASE);
+  motor4.run(RELEASE);
+  goesForward = false;
+}
+
+void turnLeft() {
+  goesForward = false;
+  motor1.setSpeed(180); motor2.setSpeed(180);
+  motor3.setSpeed(180); motor4.setSpeed(180);
+
+  motor1.run(FORWARD);
+  motor2.run(BACKWARD);
+  motor3.run(BACKWARD);
+  motor4.run(FORWARD);
+  delay(550);
+  stopMotors();
+
+  motor1.setSpeed(150); motor2.setSpeed(150);
+  motor3.setSpeed(150); motor4.setSpeed(150);
+}
+
+void turnRight() {
+  goesForward = false;
+  motor1.setSpeed(180); motor2.setSpeed(180);
+  motor3.setSpeed(180); motor4.setSpeed(180);
+
+  motor1.run(BACKWARD);
+  motor2.run(FORWARD);
+  motor3.run(FORWARD);
+  motor4.run(BACKWARD);
+  delay(550);
+  stopMotors();
+
+  motor1.setSpeed(150); motor2.setSpeed(150);
+  motor3.setSpeed(150); motor4.setSpeed(150);
+}
+
+void reverseBriefly() {
+  goesForward = false;
+  motor1.run(BACKWARD);
+  motor2.run(FORWARD);
+  motor3.run(BACKWARD);
+  motor4.run(FORWARD);
+  delay(400);
+  stopMotors();
+}
